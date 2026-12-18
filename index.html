@@ -8,7 +8,8 @@
     <script>
         (function () {
             try {
-                var saved = localStorage.getItem('meteo_theme');
+                // Seul un choix fait avec le bouton est mémorisé ; sinon on suit le système
+                var saved = localStorage.getItem('meteo_theme_choice');
                 var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
                 document.documentElement.setAttribute('data-theme', saved || (prefersDark ? 'dark' : 'light'));
             } catch (e) { /* localStorage indisponible : on garde le thème par défaut */ }
@@ -21,6 +22,8 @@
     
     <style>
         :root {
+            /* Contrôles natifs (barres de défilement, champs) assortis au thème */
+            color-scheme: light;
             /* Palette Mode Clair */
             --bg-base: #f0f4f8;
             --bg-gradient: radial-gradient(at 0% 0%, #e0f2fe 0, transparent 50%),
@@ -65,6 +68,7 @@
         }
 
         [data-theme="dark"] {
+            color-scheme: dark;
             /* Palette Mode Sombre */
             --bg-base: #090d16;
             --bg-gradient: radial-gradient(at 0% 0%, #1e1b4b 0, transparent 50%),
@@ -676,6 +680,36 @@
             opacity: 0.5;
         }
 
+        /* Texte réservé aux lecteurs d'écran */
+        .sr-only {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            margin: -1px;
+            overflow: hidden;
+            clip: rect(0, 0, 0, 0);
+            white-space: nowrap;
+            border: 0;
+        }
+
+        /* Mouvements réduits : on coupe les animations décoratives */
+        @media (prefers-reduced-motion: reduce) {
+            .ambient-orb,
+            .brand-icon,
+            .weather-icon-img,
+            .error-card,
+            .weather-info {
+                animation: none;
+            }
+            .spinner {
+                animation-duration: 2.4s;
+            }
+            *, *::before, *::after {
+                transition-duration: 0.01ms !important;
+            }
+        }
+
         /* Responsive */
         @media (max-width: 440px) {
             body {
@@ -709,7 +743,7 @@
         <!-- Barre Supérieure -->
         <header class="card-header">
             <div class="brand-badge">
-                <span class="brand-icon">🌤️</span>
+                <span class="brand-icon" aria-hidden="true">🌤️</span>
                 <div>
                     <h1 class="brand-title">Météo Direct</h1>
                     <div class="brand-subtitle">Temps réel & prévisions</div>
@@ -717,9 +751,9 @@
             </div>
 
             <!-- Bouton Dark Mode -->
-            <button id="themeToggleBtn" class="theme-toggle" aria-label="Changer de thème (sombre/clair)" title="Basculer le mode sombre">
+            <button id="themeToggleBtn" class="theme-toggle" aria-label="Mode sombre" aria-pressed="false" title="Passer au mode sombre">
                 <!-- Icône Soleil (Mode Sombre -> passer en clair) -->
-                <svg id="sunIcon" style="display:none;" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <svg aria-hidden="true" focusable="false" id="sunIcon" style="display:none;" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <circle cx="12" cy="12" r="5"></circle>
                     <line x1="12" y1="1" x2="12" y2="3"></line>
                     <line x1="12" y1="21" x2="12" y2="23"></line>
@@ -731,7 +765,7 @@
                     <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
                 </svg>
                 <!-- Icône Lune (Mode Clair -> passer en sombre) -->
-                <svg id="moonIcon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <svg aria-hidden="true" focusable="false" id="moonIcon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
                 </svg>
             </button>
@@ -742,17 +776,18 @@
             <div class="search-box">
                 <div class="input-wrapper">
                     <span class="search-input-icon">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <circle cx="11" cy="11" r="8"></circle>
                             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
                         </svg>
                     </span>
-                    <input type="text" id="cityInput" placeholder="Rechercher une ville (ex: Lyon, Tokyo...)" autocomplete="off" spellcheck="false">
+                    <label for="cityInput" class="sr-only">Ville</label>
+                    <input type="text" id="cityInput" enterkeyhint="search" placeholder="Rechercher une ville (ex: Lyon, Tokyo...)" autocomplete="off" spellcheck="false">
                 </div>
 
                 <!-- Bouton Ma Position (Géolocalisation) -->
                 <button id="geoBtn" class="action-btn geo-btn" title="Utiliser ma position actuelle" aria-label="Utiliser ma position">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M12 2a8 8 0 0 0-8 8c0 5.25 8 12 8 12s8-6.75 8-12a8 8 0 0 0-8-8z"></path>
                         <circle cx="12" cy="10" r="3"></circle>
                     </svg>
@@ -760,7 +795,7 @@
 
                 <!-- Bouton Rechercher -->
                 <button onclick="getWeather()" class="action-btn search-btn" aria-label="Lancer la recherche">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                         <line x1="5" y1="12" x2="19" y2="12"></line>
                         <polyline points="12 5 19 12 12 19"></polyline>
                     </svg>
@@ -769,18 +804,18 @@
 
             <!-- Villes suggérées en 1 clic -->
             <div class="quick-cities" id="quickCities">
-                <button type="button" class="city-pill" onclick="searchCity('Paris')">🇫🇷 Paris</button>
-                <button type="button" class="city-pill" onclick="searchCity('Marseille')">☀️ Marseille</button>
-                <button type="button" class="city-pill" onclick="searchCity('Lyon')">🦁 Lyon</button>
-                <button type="button" class="city-pill" onclick="searchCity('Montréal')">🍁 Montréal</button>
-                <button type="button" class="city-pill" onclick="searchCity('Tokyo')">🗼 Tokyo</button>
-                <button type="button" class="city-pill" onclick="searchCity('New York')">🗽 New York</button>
+                <button type="button" class="city-pill" onclick="searchCity('Paris')"><span aria-hidden="true">🇫🇷</span> Paris</button>
+                <button type="button" class="city-pill" onclick="searchCity('Marseille')"><span aria-hidden="true">☀️</span> Marseille</button>
+                <button type="button" class="city-pill" onclick="searchCity('Lyon')"><span aria-hidden="true">🦁</span> Lyon</button>
+                <button type="button" class="city-pill" onclick="searchCity('Montréal')"><span aria-hidden="true">🍁</span> Montréal</button>
+                <button type="button" class="city-pill" onclick="searchCity('Tokyo')"><span aria-hidden="true">🗼</span> Tokyo</button>
+                <button type="button" class="city-pill" onclick="searchCity('New York')"><span aria-hidden="true">🗽</span> New York</button>
             </div>
         </section>
 
         <!-- Message d'erreur élégant -->
         <div class="error-card" id="errorMessage" role="alert">
-            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="12" cy="12" r="10"></circle>
                 <line x1="12" y1="8" x2="12" y2="12"></line>
                 <line x1="12" y1="16" x2="12.01" y2="16"></line>
@@ -788,8 +823,11 @@
             <span id="errorText">Oups ! Ville introuvable. Vérifiez l'orthographe.</span>
         </div>
 
+        <!-- Annonces pour les lecteurs d'écran (chargement, résultat) -->
+        <div id="srStatus" class="sr-only" role="status" aria-live="polite"></div>
+
         <!-- Animation de Chargement -->
-        <div class="loader-container" id="loader">
+        <div class="loader-container" id="loader" aria-hidden="true">
             <div class="spinner"></div>
             <div class="loader-text">Récupération de la météo...</div>
         </div>
@@ -829,7 +867,7 @@
                 <!-- Humidité -->
                 <div class="metric-card">
                     <div class="metric-icon-box">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"></path>
                         </svg>
                     </div>
@@ -842,7 +880,7 @@
                 <!-- Vent -->
                 <div class="metric-card">
                     <div class="metric-icon-box">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2"></path>
                         </svg>
                     </div>
@@ -855,7 +893,7 @@
                 <!-- Pression -->
                 <div class="metric-card">
                     <div class="metric-icon-box">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <circle cx="12" cy="12" r="10"></circle>
                             <path d="M16 12l-4-4-4 4"></path>
                             <path d="M12 16V8"></path>
@@ -870,7 +908,7 @@
                 <!-- Visibilité -->
                 <div class="metric-card">
                     <div class="metric-icon-box">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
                             <circle cx="12" cy="12" r="3"></circle>
                         </svg>
@@ -903,42 +941,66 @@
         const sunIcon = document.getElementById('sunIcon');
         const moonIcon = document.getElementById('moonIcon');
         const geoBtn = document.getElementById('geoBtn');
+        const srStatus = document.getElementById('srStatus');
+        const card = document.querySelector('.card');
+
+        // Indique le chargement visuellement et aux lecteurs d'écran
+        function setLoading(isLoading) {
+            loader.style.display = isLoading ? "flex" : "none";
+            card.setAttribute('aria-busy', String(isLoading));
+            if (isLoading) srStatus.textContent = "Récupération de la météo…";
+        }
+
+        function showError(message) {
+            srStatus.textContent = ""; // l'erreur est annoncée par role="alert"
+            errorText.innerText = message;
+            errorMsg.style.display = "flex";
+        }
 
         // ==========================================
         // GESTION DU THÈME (DARK MODE / LIGHT MODE)
         // ==========================================
+        const THEME_KEY = 'meteo_theme_choice';
+        const darkQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+
+        function systemTheme() {
+            return darkQuery && darkQuery.matches ? 'dark' : 'light';
+        }
+
         function initTheme() {
-            const savedTheme = localStorage.getItem('meteo_theme');
-            const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-            
-            if (savedTheme) {
-                applyTheme(savedTheme);
-            } else if (prefersDark) {
-                applyTheme('dark');
-            } else {
-                applyTheme('light');
+            // L'ancienne clé était écrite automatiquement, même sans choix de l'utilisateur :
+            // on l'efface pour que chacun retrouve le thème de son système.
+            localStorage.removeItem('meteo_theme');
+            applyTheme(localStorage.getItem(THEME_KEY) || systemTheme());
+
+            // Suivre les changements du système tant que l'utilisateur n'a rien choisi
+            if (darkQuery) {
+                darkQuery.addEventListener('change', () => {
+                    if (!localStorage.getItem(THEME_KEY)) applyTheme(systemTheme());
+                });
             }
         }
 
+        // Applique le thème à l'affichage, sans le mémoriser
         function applyTheme(theme) {
-            document.documentElement.setAttribute('data-theme', theme);
-            localStorage.setItem('meteo_theme', theme);
-            
-            if (theme === 'dark') {
-                sunIcon.style.display = 'block';
-                moonIcon.style.display = 'none';
-                themeToggleBtn.setAttribute('title', 'Passer au mode clair');
-            } else {
-                sunIcon.style.display = 'none';
-                moonIcon.style.display = 'block';
-                themeToggleBtn.setAttribute('title', 'Passer au mode sombre');
-            }
+            const isDark = theme === 'dark';
+            document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+            sunIcon.style.display = isDark ? 'block' : 'none';
+            moonIcon.style.display = isDark ? 'none' : 'block';
+            themeToggleBtn.setAttribute('aria-pressed', String(isDark));
+            themeToggleBtn.setAttribute('title', isDark ? 'Passer au mode clair' : 'Passer au mode sombre');
         }
 
         themeToggleBtn.addEventListener('click', () => {
             const currentTheme = document.documentElement.getAttribute('data-theme') || 'light';
             const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
             applyTheme(newTheme);
+            // Choix explicite : on le mémorise, sauf s'il revient au thème du système
+            if (newTheme === systemTheme()) {
+                localStorage.removeItem(THEME_KEY);
+            } else {
+                localStorage.setItem(THEME_KEY, newTheme);
+            }
         });
 
         // ==========================================
@@ -976,7 +1038,7 @@
             }
             errorMsg.style.display = "none";
             weatherDiv.style.display = "none";
-            loader.style.display = "flex";
+            setLoading(true);
             return requestSeq;
         }
 
@@ -1010,12 +1072,11 @@
             } catch (error) {
                 if (error.name === 'AbortError' || seq !== requestSeq) return;
                 console.error("Erreur météo:", error);
-                errorText.innerText = error.message || "Une erreur est survenue.";
-                errorMsg.style.display = "flex";
+                showError(error.message || "Une erreur est survenue.");
                 weatherDiv.style.display = "none";
             } finally {
                 if (seq === requestSeq) {
-                    loader.style.display = "none";
+                    setLoading(false);
                     currentController = null;
                 }
             }
@@ -1074,8 +1135,9 @@
 
             updateDate(data.timezone);
 
-            // Rendre visible
+            // Rendre visible et annoncer le résultat
             weatherDiv.style.display = "block";
+            srStatus.textContent = `Météo à ${data.name} : ${Math.round(data.main.temp)} degrés, ${data.weather[0].description}.`;
         }
 
         // ==========================================
@@ -1083,8 +1145,7 @@
         // ==========================================
         geoBtn.addEventListener('click', () => {
             if (!navigator.geolocation) {
-                errorText.innerText = "La géolocalisation n'est pas supportée par votre navigateur.";
-                errorMsg.style.display = "flex";
+                showError("La géolocalisation n'est pas supportée par votre navigateur.");
                 return;
             }
 
@@ -1103,9 +1164,8 @@
                 (err) => {
                     if (seq !== requestSeq) return;
                     console.warn("Erreur géoloc:", err);
-                    loader.style.display = "none";
-                    errorText.innerText = "Accès à la position refusé ou indisponible.";
-                    errorMsg.style.display = "flex";
+                    setLoading(false);
+                    showError("Accès à la position refusé ou indisponible.");
                 },
                 { timeout: 8000 }
             );
