@@ -4,6 +4,16 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Météo Direct 🌤️</title>
+    <!-- Appliquer le thème avant le premier affichage pour éviter un flash clair en mode sombre -->
+    <script>
+        (function () {
+            try {
+                var saved = localStorage.getItem('meteo_theme');
+                var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+                document.documentElement.setAttribute('data-theme', saved || (prefersDark ? 'dark' : 'light'));
+            } catch (e) { /* localStorage indisponible : on garde le thème par défaut */ }
+        })();
+    </script>
     <!-- Polices modernes -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -867,7 +877,7 @@
                     </div>
                     <div class="metric-content">
                         <span class="metric-label">Visibilité</span>
-                        <span class="metric-val"><span id="visibility">10</span> <small style="font-size:0.75rem;font-weight:600;">km</small></span>
+                        <span class="metric-val"><span id="visibility">10</span> <small id="visibilityUnit" style="font-size:0.75rem;font-weight:600;">km</small></span>
                     </div>
                 </div>
             </div>
@@ -934,10 +944,18 @@
         // ==========================================
         // FORMATAGE DE LA DATE
         // ==========================================
-        function updateDate() {
-            const now = new Date();
+        // timezoneOffsetSec : décalage UTC de la ville en secondes (data.timezone de l'API).
+        // Sans argument, on affiche la date locale de l'utilisateur.
+        function updateDate(timezoneOffsetSec) {
             const options = { weekday: 'long', day: 'numeric', month: 'long' };
-            const formattedDate = now.toLocaleDateString('fr-FR', options);
+            let formattedDate;
+            if (typeof timezoneOffsetSec === 'number') {
+                // On décale l'instant présent du fuseau de la ville puis on le lit en UTC
+                const cityTime = new Date(Date.now() + timezoneOffsetSec * 1000);
+                formattedDate = cityTime.toLocaleDateString('fr-FR', { ...options, timeZone: 'UTC' });
+            } else {
+                formattedDate = new Date().toLocaleDateString('fr-FR', options);
+            }
             // Mettre la première lettre en majuscule
             document.getElementById('currentDate').textContent = 
                 formattedDate.charAt(0).toUpperCase() + formattedDate.slice(1);
@@ -946,15 +964,31 @@
         // ==========================================
         // APPEL API MÉTÉO
         // ==========================================
-        async function fetchWeatherData(url) {
-            // Afficher le loader et cacher les erreurs
+        // Seule la requête la plus récente a le droit de mettre à jour l'affichage
+        let requestSeq = 0;
+        let currentController = null;
+
+        function startRequest() {
+            requestSeq++;
+            if (currentController) {
+                currentController.abort();
+                currentController = null;
+            }
             errorMsg.style.display = "none";
             weatherDiv.style.display = "none";
             loader.style.display = "flex";
+            return requestSeq;
+        }
+
+        async function fetchWeatherData(url, seq) {
+            if (seq !== requestSeq) return;
+
+            const controller = new AbortController();
+            currentController = controller;
 
             try {
-                const response = await fetch(url);
-                
+                const response = await fetch(url, { signal: controller.signal });
+
                 if (!response.ok) {
                     if (response.status === 404) {
                         throw new Error("Ville non trouvée. Vérifiez l'orthographe.");
@@ -964,6 +998,8 @@
                 }
 
                 const data = await response.json();
+                // Une recherche plus récente a été lancée entre-temps : on ignore cette réponse
+                if (seq !== requestSeq) return;
                 renderWeather(data);
 
                 // Sauvegarder la dernière ville consultée
@@ -972,12 +1008,16 @@
                 }
 
             } catch (error) {
+                if (error.name === 'AbortError' || seq !== requestSeq) return;
                 console.error("Erreur météo:", error);
                 errorText.innerText = error.message || "Une erreur est survenue.";
                 errorMsg.style.display = "flex";
                 weatherDiv.style.display = "none";
             } finally {
-                loader.style.display = "none";
+                if (seq === requestSeq) {
+                    loader.style.display = "none";
+                    currentController = null;
+                }
             }
         }
 
@@ -987,7 +1027,7 @@
             if (!city) return;
 
             const url = `https://api.openweathermap.org/data/2.5/weather?q=${encodeURIComponent(city)}&appid=${apiKey}&units=metric&lang=fr`;
-            fetchWeatherData(url);
+            fetchWeatherData(url, startRequest());
         }
 
         // Clic sur une pilule de ville
@@ -1016,8 +1056,15 @@
             document.getElementById('wind').innerText = Math.round(data.wind.speed * 3.6); // m/s -> km/h
             document.getElementById('pressure').innerText = data.main.pressure;
             
-            const visibilityKm = data.visibility ? Math.round(data.visibility / 1000) : 10;
-            document.getElementById('visibility').innerText = visibilityKm;
+            // 0 m (brouillard épais) est une vraie valeur : on ne remplace que l'absence de donnée
+            const visibilityM = data.visibility ?? 10000;
+            if (visibilityM < 1000) {
+                document.getElementById('visibility').innerText = Math.round(visibilityM);
+                document.getElementById('visibilityUnit').innerText = 'm';
+            } else {
+                document.getElementById('visibility').innerText = Math.round(visibilityM / 1000);
+                document.getElementById('visibilityUnit').innerText = 'km';
+            }
 
             // Icône météo haute résolution (@4x)
             const iconCode = data.weather[0].icon;
@@ -1025,7 +1072,7 @@
             iconImg.src = `https://openweathermap.org/img/wn/${iconCode}@4x.png`;
             iconImg.alt = data.weather[0].description;
 
-            updateDate();
+            updateDate(data.timezone);
 
             // Rendre visible
             weatherDiv.style.display = "block";
@@ -1041,19 +1088,20 @@
                 return;
             }
 
-            loader.style.display = "flex";
-            weatherDiv.style.display = "none";
-            errorMsg.style.display = "none";
+            const seq = startRequest();
 
             navigator.geolocation.getCurrentPosition(
                 (position) => {
+                    // Une recherche a été lancée pendant la géolocalisation : on l'abandonne
+                    if (seq !== requestSeq) return;
                     const lat = position.coords.latitude;
                     const lon = position.coords.longitude;
                     const url = `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${apiKey}&units=metric&lang=fr`;
                     cityInput.value = "";
-                    fetchWeatherData(url);
+                    fetchWeatherData(url, seq);
                 },
                 (err) => {
+                    if (seq !== requestSeq) return;
                     console.warn("Erreur géoloc:", err);
                     loader.style.display = "none";
                     errorText.innerText = "Accès à la position refusé ou indisponible.";
@@ -1064,8 +1112,9 @@
         });
 
         // Touche Entrée pour valider
-        cityInput.addEventListener("keypress", function(event) {
-            if (event.key === "Enter") {
+        cityInput.addEventListener("keydown", function(event) {
+            // isComposing : ne pas valider pendant une saisie IME (japonais, chinois...)
+            if (event.key === "Enter" && !event.isComposing) {
                 getWeather();
             }
         });
